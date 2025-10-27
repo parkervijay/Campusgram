@@ -1,0 +1,24 @@
+# Use Node.js 18 Alpine as base image
+FROM node:18-alpine
+
+# Set working directory
+WORKDIR /app
+
+# Copy package files
+COPY package*.json ./
+COPY frontend/package*.json ./frontend/
+
+# Install dependencies
+RUN npm install
+
+# Copy source code
+COPY . .
+
+# Build the frontend
+RUN npm run build --workspace frontend
+
+# Expose port
+EXPOSE 5173
+
+# Start the frontend development server
+CMD ["npm", "run", "dev", "--workspace", "frontend"]

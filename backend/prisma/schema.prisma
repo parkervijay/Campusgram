@@ -1,0 +1,249 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(uuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         Role     @default(STUDENT)
+  branch       String?
+  year         Int?
+  cgpa         Float?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  // Relations
+  profile      Profile?
+  electiveVotes ElectiveVote[]
+  reviews      Review[]
+  clubMemberships ClubMember[]
+  organizedEvents Event[] @relation("EventOrganizer")
+  eventRegistrations Registration[]
+  sentMessages Message[] @relation("MessageSender")
+  receivedMessages Message[] @relation("MessageReceiver")
+  sentConnections Connection[] @relation("ConnectionSender")
+  receivedConnections Connection[] @relation("ConnectionReceiver")
+  notifications Notification[]
+  createdClubs Club[] @relation("ClubAdmin")
+
+  @@map("users")
+}
+
+model Profile {
+  id            String   @id @default(uuid())
+  userId        String   @unique
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  skills        String[]
+  certifications String[]
+  projects      Json?
+  bio           String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@map("profiles")
+}
+
+model Elective {
+  id          String   @id @default(uuid())
+  code        String   @unique
+  name        String
+  department  String
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  votes       ElectiveVote[]
+  reviews     Review[]
+
+  @@map("electives")
+}
+
+model ElectiveVote {
+  id        String      @id @default(uuid())
+  electiveId String
+  elective  Elective    @relation(fields: [electiveId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  vote      VoteType
+  tip       String?
+  createdAt DateTime    @default(now())
+
+  @@unique([electiveId, userId])
+  @@map("elective_votes")
+}
+
+model Review {
+  id         String   @id @default(uuid())
+  electiveId String
+  elective   Elective @relation(fields: [electiveId], references: [id], onDelete: Cascade)
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  rating     Int      // 1-5
+  comments   String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([electiveId, userId])
+  @@map("reviews")
+}
+
+model Club {
+  id          String   @id @default(uuid())
+  name        String
+  description String?
+  tags        String[]
+  clubAdminId String
+  clubAdmin   User     @relation("ClubAdmin", fields: [clubAdminId], references: [id])
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  members     ClubMember[]
+  events      Event[] @relation("ClubEvents")
+
+  @@map("clubs")
+}
+
+model ClubMember {
+  id        String      @id @default(uuid())
+  clubId    String
+  club      Club        @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status    MemberStatus @default(PENDING)
+  role      String?     // President, Vice-President, Member, etc.
+  joinedAt  DateTime    @default(now())
+
+  @@unique([clubId, userId])
+  @@map("club_members")
+}
+
+model Event {
+  id              String   @id @default(uuid())
+  title           String
+  description     String?
+  organizerClubId String?
+  organizerUserId String?
+  organizerClub   Club?    @relation("ClubEvents", fields: [organizerClubId], references: [id])
+  organizer       User?    @relation("EventOrganizer", fields: [organizerUserId], references: [id])
+  dateTime        DateTime
+  location        String?
+  capacity        Int?
+  registrationLink String?
+  isPublished     Boolean  @default(false)
+  isEphemeral     Boolean  @default(false) // 24h stories
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  // Relations
+  registrations   Registration[]
+
+  @@map("events")
+}
+
+model Registration {
+  id        String           @id @default(uuid())
+  eventId   String
+  event     Event            @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status    RegistrationStatus @default(REGISTERED)
+  createdAt DateTime         @default(now())
+
+  @@unique([eventId, userId])
+  @@map("registrations")
+}
+
+model Connection {
+  id        String           @id @default(uuid())
+  user1Id   String
+  user1     User             @relation("ConnectionSender", fields: [user1Id], references: [id], onDelete: Cascade)
+  user2Id   String
+  user2     User             @relation("ConnectionReceiver", fields: [user2Id], references: [id], onDelete: Cascade)
+  status    ConnectionStatus @default(PENDING)
+  createdAt DateTime         @default(now())
+
+  @@unique([user1Id, user2Id])
+  @@map("connections")
+}
+
+model Message {
+  id        String   @id @default(uuid())
+  fromUserId String
+  fromUser   User     @relation("MessageSender", fields: [fromUserId], references: [id], onDelete: Cascade)
+  toUserId   String?
+  toUser     User?    @relation("MessageReceiver", fields: [toUserId], references: [id], onDelete: Cascade)
+  roomId     String?  // For group chats
+  content    String
+  isDeleted  Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  @@map("messages")
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String   // EVENT_REMINDER, CLUB_INVITE, etc.
+  payload   Json?
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@map("notifications")
+}
+
+model CampusPost {
+  id          String   @id @default(uuid())
+  title       String
+  content     String?
+  authorId    String
+  author      User     @relation(fields: [authorId], references: [id])
+  clubId      String?
+  club        Club?    @relation(fields: [clubId], references: [id])
+  isEphemeral Boolean  @default(false)
+  expiresAt   DateTime?
+  createdAt   DateTime @default(now())
+
+  @@map("campus_posts")
+}
+
+// Enums
+enum Role {
+  STUDENT
+  ADMIN
+  CLUB_ADMIN
+}
+
+enum VoteType {
+  RECOMMEND
+  NOT_RECOMMEND
+}
+
+enum MemberStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum RegistrationStatus {
+  REGISTERED
+  CANCELLED
+}
+
+enum ConnectionStatus {
+  PENDING
+  ACCEPTED
+  BLOCKED
+}
